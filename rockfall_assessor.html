@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rockfall Prediction using Artificial Intelligence</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 1. Load TensorFlow.js and Pyodide for in-browser AI -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/pyodide/v0.26.1/full/pyodide.js"></script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        font-family: "Inter", sans-serif;
+      }
+      .loader {
+        border-top-color: #3498db;
+        animation: spin 1s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+  </head>
+  <body
+    class="bg-gray-900 text-gray-200 flex items-center justify-center min-h-screen p-4"
+  >
+    <main
+      class="w-full max-w-5xl bg-gray-800 rounded-2xl shadow-2xl p-8 space-y-8"
+    >
+      <!-- Header -->
+      <div class="text-center">
+        <div class="flex items-center justify-center gap-3">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            class="h-8 w-8 text-blue-400"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M13 10V3L4 14h7v7l9-11h-7z"
+            />
+          </svg>
+          <h1 class="text-3xl font-bold text-white">
+            Rockfall Prediction using Artificial Intelligence
+          </h1>
+        </div>
+        <p class="text-gray-400 mt-2">
+          Upload a drone image and input sensor data to get a real-time risk
+          prediction.
+        </p>
+      </div>
+
+      <!-- Loading Overlay -->
+      <div
+        id="loading-overlay"
+        class="absolute inset-0 bg-gray-900 bg-opacity-80 flex flex-col items-center justify-center rounded-2xl z-50"
+      >
+        <div
+          class="loader ease-linear rounded-full border-8 border-t-8 border-gray-500 h-24 w-24 mb-4"
+        ></div>
+        <p id="loading-text" class="text-xl font-semibold text-white">
+          Initializing AI Engine...
+        </p>
+        <p class="text-gray-400">This might take a moment on the first load.</p>
+      </div>
+
+      <!-- Main Content Grid -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <!-- Left Column: Image Upload -->
+        <div class="space-y-4">
+          <h2 class="text-xl font-semibold border-b-2 border-blue-500 pb-2">
+            1. Drone Image Analysis
+          </h2>
+          <div class="bg-gray-700 p-4 rounded-lg">
+            <label
+              for="image-upload"
+              class="block text-sm font-medium text-gray-300 mb-2"
+              >Upload Rock Face Image:</label
+            >
+            <input
+              id="image-upload"
+              type="file"
+              accept="image/*"
+              class="block w-full text-sm text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-500 file:text-white hover:file:bg-blue-600 transition-colors"
+            />
+          </div>
+          <div
+            id="image-preview-container"
+            class="w-full h-64 bg-gray-700 rounded-lg flex items-center justify-center border-2 border-dashed border-gray-500 hidden"
+          >
+            <img
+              id="image-preview"
+              src="#"
+              alt="Image Preview"
+              class="max-h-full max-w-full rounded-md object-contain"
+            />
+            <span id="image-placeholder" class="text-gray-400"
+              >Image Preview</span
+            >
+          </div>
+        </div>
+
+        <!-- Right Column: Sensor Data Inputs -->
+        <div class="space-y-4">
+          <h2 class="text-xl font-semibold border-b-2 border-blue-500 pb-2">
+            2. Geospatial & Sensor Data
+          </h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+            <!-- Sliders will be dynamically generated here by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Action Button -->
+      <div class="text-center pt-4">
+        <button
+          id="predict-btn"
+          class="bg-blue-600 text-white font-bold py-3 px-8 rounded-lg text-lg hover:bg-blue-700 transition-transform transform hover:scale-105 disabled:bg-gray-500 disabled:cursor-not-allowed disabled:scale-100 flex items-center justify-center mx-auto"
+          disabled
+        >
+          <span id="btn-text">Assess Risk</span>
+          <div
+            id="btn-loader"
+            class="loader ease-linear rounded-full border-4 border-t-4 border-gray-200 h-6 w-6 ml-3 hidden"
+          ></div>
+        </button>
+      </div>
+
+      <!-- Result Display -->
+      <div id="result-container" class="pt-6 text-center hidden">
+        <h2 class="text-2xl font-semibold mb-4">Assessment Result</h2>
+        <div
+          id="result-card"
+          class="bg-gray-700 rounded-xl p-6 max-w-2xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-4 text-center divide-y sm:divide-y-0 sm:divide-x divide-gray-600"
+        >
+          <div>
+            <h3
+              class="text-sm font-medium text-gray-400 uppercase tracking-wider"
+            >
+              Risk Level
+            </h3>
+            <p id="result-level" class="text-3xl font-bold mt-2"></p>
+          </div>
+          <div>
+            <h3
+              class="text-sm font-medium text-gray-400 uppercase tracking-wider"
+            >
+              Risk Probability
+            </h3>
+            <p id="result-proba" class="text-3xl font-bold mt-2"></p>
+          </div>
+          <div>
+            <h3
+              class="text-sm font-medium text-gray-400 uppercase tracking-wider"
+            >
+              CNN Crack Score
+            </h3>
+            <p id="result-crack-score" class="text-3xl font-bold mt-2"></p>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <script>
+      document.addEventListener("DOMContentLoaded", () => {
+        // --- CONFIGURATION ---
+        // UPDATED: Point to the new web-friendly model.json file
+        const CNN_MODEL_PATH = "./saved_models/cnn_web_model/model.json";
+        const XGB_MODEL_PATH = "./saved_models/rockfall_xgboost_model.json";
+        const IMAGE_SIZE = [227, 227];
+        const SENSOR_INPUTS = [
+          {
+            id: "SlopeAngle",
+            label: "Slope Angle (°)",
+            min: 35,
+            max: 90,
+            value: 65,
+            step: 1,
+          },
+          {
+            id: "Aspect",
+            label: "Aspect (°)",
+            min: 0,
+            max: 360,
+            value: 180,
+            step: 1,
+          },
+          {
+            id: "Curvature",
+            label: "Curvature",
+            min: -1.0,
+            max: 1.0,
+            value: 0.5,
+            step: 0.1,
+          },
+          {
+            id: "Displacement",
+            label: "Displacement (mm/wk)",
+            min: 0,
+            max: 20,
+            value: 2,
+            step: 0.1,
+          },
+          {
+            id: "Strain",
+            label: "Strain (µε)",
+            min: 0,
+            max: 5000,
+            value: 1500,
+            step: 50,
+          },
+          {
+            id: "Rainfall",
+            label: "Rainfall (mm/72h)",
+            min: 0,
+            max: 200,
+            value: 50,
+            step: 1,
+          },
+          {
+            id: "Temperature",
+            label: "Temperature (°C)",
+            min: -10,
+            max: 40,
+            value: 15,
+            step: 1,
+          },
+          {
+            id: "Vibrations",
+            label: "Vibrations (mm/s)",
+            min: 0,
+            max: 50,
+            value: 1,
+            step: 0.5,
+          },
+          {
+            id: "PorePressure",
+            label: "Pore Pressure (kPa)",
+            min: 0,
+            max: 100,
+            value: 20,
+            step: 1,
+          },
+        ];
+
+        // --- DOM ELEMENTS ---
+        const loadingOverlay = document.getElementById("loading-overlay");
+        const loadingText = document.getElementById("loading-text");
+        const predictBtn = document.getElementById("predict-btn");
+        const btnText = document.getElementById("btn-text");
+        const btnLoader = document.getElementById("btn-loader");
+        const imageUpload = document.getElementById("image-upload");
+        const imagePreviewContainer = document.getElementById(
+          "image-preview-container"
+        );
+        const imagePreview = document.getElementById("image-preview");
+        const imagePlaceholder = document.getElementById("image-placeholder");
+        const resultContainer = document.getElementById("result-container");
+        const resultCard = document.getElementById("result-card");
+        const resultLevel = document.getElementById("result-level");
+        const resultProba = document.getElementById("result-proba");
+        const resultCrackScore = document.getElementById("result-crack-score");
+
+        let cnnModel, pyodide, xgbModel;
+        let uploadedImageFile = null;
+
+        // --- DYNAMICALLY CREATE SLIDERS ---
+        const slidersContainer = document.querySelector(".space-y-4 .grid");
+        SENSOR_INPUTS.forEach((input) => {
+          const div = document.createElement("div");
+          div.className = "bg-gray-700 p-3 rounded-lg";
+          const label = document.createElement("label");
+          label.htmlFor = input.id;
+          label.className =
+            "flex justify-between items-center text-sm font-medium text-gray-300";
+          label.innerHTML = `<span>${input.label}</span><span id="${input.id}-value" class="font-bold text-blue-300">${input.value}</span>`;
+
+          const slider = document.createElement("input");
+          slider.type = "range";
+          slider.id = input.id;
+          slider.min = input.min;
+          slider.max = input.max;
+          slider.value = input.value;
+          slider.step = input.step;
+          slider.className =
+            "w-full h-2 bg-gray-600 rounded-lg appearance-none cursor-pointer mt-2";
+
+          slider.addEventListener("input", (e) => {
+            document.getElementById(`${input.id}-value`).textContent =
+              e.target.value;
+          });
+
+          div.appendChild(label);
+          div.appendChild(slider);
+          slidersContainer.appendChild(div);
+        });
+
+        // --- MODEL INITIALIZATION ---
+        async function initializeApp() {
+          try {
+            loadingText.textContent = "Loading TensorFlow.js...";
+            cnnModel = await tf.loadLayersModel(CNN_MODEL_PATH);
+            cnnModel.predict(tf.zeros([1, ...IMAGE_SIZE, 3])); // Warm up the model
+            console.log("CNN Model loaded and warmed up.");
+
+            loadingText.textContent = "Loading Pyodide Engine...";
+            pyodide = await loadPyodide();
+            console.log("Pyodide loaded.");
+
+            loadingText.textContent = "Installing Python packages...";
+            await pyodide.loadPackage("micropip");
+            const micropip = pyodide.pyimport("micropip");
+            await micropip.install(["xgboost", "numpy"]);
+            console.log("XGBoost and NumPy installed in Pyodide.");
+
+            loadingText.textContent = "Loading XGBoost model...";
+            const xgbResponse = await fetch(XGB_MODEL_PATH);
+            const xgbModelData = await xgbResponse.text();
+            pyodide.FS.writeFile("model.json", xgbModelData, {
+              encoding: "utf8",
+            });
+
+            pyodide.runPython(`
+                    import xgboost as xgb
+                    import numpy as np
+                    
+                    xgb_model = xgb.XGBClassifier()
+                    xgb_model.load_model("model.json")
+
+                    def predict_py(data):
+                        # The data from JS is a flat array, reshape for prediction
+                        np_data = np.array(data).reshape(1, -1)
+                        proba = xgb_model.predict_proba(np_data)
+                        return proba[0][1] # Return probability of class 1 (High Risk)
+                `);
+            console.log("XGBoost model loaded into Pyodide.");
+
+            loadingOverlay.classList.add("hidden");
+            predictBtn.disabled = false;
+          } catch (error) {
+            loadingText.textContent = "Initialization Failed!";
+            console.error("Initialization error:", error);
+            alert(
+              `Failed to load AI models. Please check the console (F12) for errors. Ensure model files are in the correct 'saved_models' directory.`
+            );
+          }
+        }
+
+        // --- EVENT LISTENERS ---
+        imageUpload.addEventListener("change", (e) => {
+          const file = e.target.files[0];
+          if (file) {
+            uploadedImageFile = file;
+            const reader = new FileReader();
+            reader.onload = (event) => {
+              imagePreview.src = event.target.result;
+              imagePreviewContainer.classList.remove("hidden");
+              imagePlaceholder.classList.add("hidden");
+              imagePreview.classList.remove("hidden");
+            };
+            reader.readAsDataURL(file);
+          }
+        });
+
+        predictBtn.addEventListener("click", async () => {
+          if (!uploadedImageFile) {
+            alert("Please upload an image first!");
+            return;
+          }
+
+          // Show loading state
+          btnText.textContent = "Assessing...";
+          btnLoader.classList.remove("hidden");
+          predictBtn.disabled = true;
+          resultContainer.classList.add("hidden");
+
+          try {
+            // 1. CNN Prediction
+            const img = new Image();
+            img.src = URL.createObjectURL(uploadedImageFile);
+            await new Promise((resolve) => (img.onload = resolve));
+            const tf_img = tf.browser
+              .fromPixels(img)
+              .resizeNearestNeighbor(IMAGE_SIZE)
+              .toFloat()
+              .expandDims();
+            const crackScore = (await cnnModel.predict(tf_img).data())[0];
+
+            // 2. Gather Geospatial Data
+            const geospatialData = {};
+            SENSOR_INPUTS.forEach((input) => {
+              geospatialData[input.id] = parseFloat(
+                document.getElementById(input.id).value
+              );
+            });
+
+            // 3. XGBoost Prediction
+            const featureOrder = [
+              "SlopeAngle",
+              "Aspect",
+              "Curvature",
+              "Displacement",
+              "Strain",
+              "Rainfall",
+              "Temperature",
+              "Vibrations",
+              "PorePressure",
+              "CrackScore",
+            ];
+            const featureVector = featureOrder.map((feature) => {
+              return feature === "CrackScore"
+                ? crackScore
+                : geospatialData[feature];
+            });
+
+            const predictPy = pyodide.globals.get("predict_py");
+            const riskProba = predictPy(featureVector);
+
+            // 4. Display Results
+            displayResults(riskProba, crackScore);
+          } catch (error) {
+            console.error("Prediction Error:", error);
+            alert(
+              "An error occurred during prediction. Please check the console."
+            );
+          } finally {
+            // Reset button state
+            btnText.textContent = "Assess Risk";
+            btnLoader.classList.add("hidden");
+            predictBtn.disabled = false;
+          }
+        });
+
+        function displayResults(riskProba, crackScore) {
+          const riskLevel = riskProba > 0.5 ? "High Risk" : "Low Risk";
+
+          resultLevel.textContent = riskLevel;
+          resultProba.textContent = `${(riskProba * 100).toFixed(2)}%`;
+          resultCrackScore.textContent = crackScore.toFixed(2);
+
+          resultCard.classList.remove("border-red-500", "border-green-500");
+          resultLevel.classList.remove("text-red-400", "text-green-400");
+
+          if (riskLevel === "High Risk") {
+            resultCard.classList.add("border-red-500");
+            resultLevel.classList.add("text-red-400");
+          } else {
+            resultCard.classList.add("border-green-500");
+            resultLevel.classList.add("text-green-400");
+          }
+
+          resultCard.style.borderWidth = "2px";
+          resultContainer.classList.remove("hidden");
+        }
+
+        // --- START THE APP ---
+        initializeApp();
+      });
+    </script>
+  </body>
+</html>

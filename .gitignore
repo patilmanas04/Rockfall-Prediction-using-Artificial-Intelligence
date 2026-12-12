@@ -205,3 +205,9 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+surface_crack_dataset
+
+.jupyter/
+.virtual_documents/
+saved_models/*.h5
